@@ -1,0 +1,48 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Secrets
+.env
+*.env.local
+infra/k8s/02-secret.yaml
+
+# Datos generados en runtime (no se versionan, se generan al ingestar)
+data/chroma_public/*
+!data/chroma_public/.gitkeep
+data/chroma_confidential/*
+!data/chroma_confidential/.gitkeep
+data/manifests/*
+!data/manifests/.gitkeep
+services/monitoring_service/*.db
+services/auth_service/*.db
+
+# Documentos de prueba (cada quien carga los suyos; se excluyen del repo por
+# tamaño/licencia, no por ser secretos — las carpetas quedan vía .gitkeep)
+data/docs/public/*
+!data/docs/public/.gitkeep
+data/docs/internal/*
+!data/docs/internal/.gitkeep
+data/confidential_docs/admin/*
+!data/confidential_docs/admin/.gitkeep
+data/confidential_docs/crew/*
+!data/confidential_docs/crew/.gitkeep
+data/auth/
+data/monitoring/
+data/tickets/
+
+# Logs y PIDs de run_local.sh
+.run/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/

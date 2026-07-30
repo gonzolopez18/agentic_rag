@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rag-agentico
+resources:
+  - 00-namespace.yaml
+  - 01-configmap.yaml
+  - 02-secret.yaml # copiar desde 02-secret.yaml.example y completar antes de aplicar
+  - 03-pvc.yaml
+  - 10-auth-service.yaml
+  - 11-embedding-service.yaml
+  - 12-ingestion-service.yaml
+  - 13-confidential-mcp-server.yaml
+  - 14-agent-orchestrator-service.yaml
+  - 15-monitoring-service.yaml
+  - 16-ui-service.yaml

@@ -1,0 +1,105 @@
+# Única puerta de LECTURA a los datos confidenciales. Dos capas de defensa:
+# 1) NetworkPolicy: a nivel de red, SOLO agent-orchestrator-service puede
+#    abrir una conexión a este pod — nadie más en el cluster puede llegar.
+# 2) A nivel de aplicación, el propio server.py verifica el JWT de cada
+#    request de forma independiente (no confía en el rol que le pasen) — eso
+#    ya está en el código, esto es la capa de red que lo complementa.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: confidential-mcp-server
+  namespace: rag-agentico
+  labels:
+    app.kubernetes.io/name: confidential-mcp-server
+    app.kubernetes.io/part-of: rag-agentico
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: confidential-mcp-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: confidential-mcp-server
+        app.kubernetes.io/part-of: rag-agentico
+    spec:
+      containers:
+        - name: confidential-mcp-server
+          image: rag-agentico/confidential-mcp-server:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8004
+          envFrom:
+            - configMapRef: { name: rag-config }
+            - secretRef: { name: rag-secrets }
+          volumeMounts:
+            # Único volumen que monta: nunca los docs/manifest, solo la
+            # colección de Chroma ya procesada (de solo lectura para este
+            # servicio — quien escribe acá es ingestion-service).
+            - name: rag-data
+              mountPath: /data/chroma_confidential
+              subPath: chroma_confidential
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          readinessProbe:
+            tcpSocket: { port: 8004 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: 8004 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: rag-data
+          persistentVolumeClaim: { claimName: rag-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: confidential-mcp-server
+  namespace: rag-agentico
+spec:
+  selector:
+    app.kubernetes.io/name: confidential-mcp-server
+  ports:
+    - port: 8004
+      targetPort: 8004
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: confidential-mcp-server-ingress
+  namespace: rag-agentico
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: confidential-mcp-server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agent-orchestrator-service
+      ports:
+        - port: 8004
+          protocol: TCP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: confidential-mcp-server
+  namespace: rag-agentico
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: confidential-mcp-server
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }

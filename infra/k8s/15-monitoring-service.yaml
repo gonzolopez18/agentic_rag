@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitoring-service
+  namespace: rag-agentico
+  labels:
+    app.kubernetes.io/name: monitoring-service
+    app.kubernetes.io/part-of: rag-agentico
+spec:
+  # replicas: 1 — mismo motivo que auth-service: escritor único de SQLite.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: monitoring-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: monitoring-service
+        app.kubernetes.io/part-of: rag-agentico
+    spec:
+      containers:
+        - name: monitoring-service
+          image: rag-agentico/monitoring-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8006
+          envFrom:
+            - configMapRef: { name: rag-config }
+            - secretRef: { name: rag-secrets }
+          volumeMounts:
+            - name: rag-data
+              mountPath: /data/monitoring
+              subPath: monitoring
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 8006 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8006 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: rag-data
+          persistentVolumeClaim: { claimName: rag-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monitoring-service
+  namespace: rag-agentico
+spec:
+  selector:
+    app.kubernetes.io/name: monitoring-service
+  ports:
+    - port: 8006
+      targetPort: 8006

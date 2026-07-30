@@ -1,0 +1,66 @@
+# Único servicio (junto con confidential-mcp-server) con acceso de
+# filesystem a los datos confidenciales — monta ambos subPaths de
+# confidencial, ver comentario de seguridad en 13-confidential-mcp-server.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion-service
+  namespace: rag-agentico
+  labels:
+    app.kubernetes.io/name: ingestion-service
+    app.kubernetes.io/part-of: rag-agentico
+spec:
+  # replicas: 1 — escribe a Chroma y a un manifest SQLite; es una carga
+  # batch disparada por un admin (POST /reindex/*), no un servicio que
+  # necesite escalar por tráfico de usuarios.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ingestion-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ingestion-service
+        app.kubernetes.io/part-of: rag-agentico
+    spec:
+      containers:
+        - name: ingestion-service
+          image: rag-agentico/ingestion-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8002
+          envFrom:
+            - configMapRef: { name: rag-config }
+            - secretRef: { name: rag-secrets }
+          volumeMounts:
+            - { name: rag-data, mountPath: /data/docs, subPath: docs }
+            - { name: rag-data, mountPath: /data/chroma_public, subPath: chroma_public }
+            - { name: rag-data, mountPath: /data/confidential_docs, subPath: confidential_docs }
+            - { name: rag-data, mountPath: /data/chroma_confidential, subPath: chroma_confidential }
+            - { name: rag-data, mountPath: /data/manifests, subPath: manifests }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 8002 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8002 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: rag-data
+          persistentVolumeClaim: { claimName: rag-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion-service
+  namespace: rag-agentico
+spec:
+  selector:
+    app.kubernetes.io/name: ingestion-service
+  ports:
+    - port: 8002
+      targetPort: 8002

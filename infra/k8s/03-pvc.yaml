@@ -1,0 +1,34 @@
+# Un único PVC compartido, montado con distintos `subPath` por servicio —
+# el mismo patrón que `./data` en docker-compose, llevado a K8s. Requiere
+# una StorageClass ReadWriteMany (varios pods en distintos nodos escriben
+# subcarpetas del mismo volumen a la vez): EFS en EKS, Filestore en GKE,
+# Azure Files en AKS. Si el clúster no tiene una StorageClass RWX por
+# defecto, especificarla en `storageClassName` (comentado abajo).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-data
+  namespace: rag-agentico
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 20Gi
+  # storageClassName: efs-sc  # ejemplo EKS — ajustar según el proveedor
+
+---
+# Cache de los pesos del modelo de embeddings/rerank — separado del resto
+# para poder usar ReadWriteOnce (un solo pod de embedding-service lo usa) y
+# no depender de que el clúster tenga RWX si no lo necesita para esto.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: embedding-model-cache
+  namespace: rag-agentico
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi

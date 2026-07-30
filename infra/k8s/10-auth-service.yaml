@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: rag-agentico
+  labels:
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/part-of: rag-agentico
+spec:
+  # replicas: 1 a propósito — auth_service escribe a SQLite (auth.db). SQLite
+  # no soporta bien múltiples escritores concurrentes sobre un filesystem de
+  # red (RWX); escalar esto en serio requiere migrar a Postgres primero.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: auth-service
+        app.kubernetes.io/part-of: rag-agentico
+    spec:
+      containers:
+        - name: auth-service
+          image: rag-agentico/auth-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8001
+          envFrom:
+            - configMapRef: { name: rag-config }
+            - secretRef: { name: rag-secrets }
+          volumeMounts:
+            - name: rag-data
+              mountPath: /data/auth
+              subPath: auth
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: rag-data
+          persistentVolumeClaim: { claimName: rag-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: rag-agentico
+spec:
+  selector:
+    app.kubernetes.io/name: auth-service
+  ports:
+    - port: 8001
+      targetPort: 8001
+# Sin HPA a propósito (ver comentario de `replicas` arriba): autoescalar un
+# servicio de un solo escritor de SQLite generaría corrupción/locks, no
+# throughput.

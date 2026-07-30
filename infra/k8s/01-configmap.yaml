@@ -1,0 +1,58 @@
+# Valores no sensibles — equivalente al .env pero sin las keys/secrets
+# (esos van en 02-secret.yaml). Mismos nombres de variable que usa
+# libs/common/settings.py, así que no hace falta tocar código para correr acá.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+  namespace: rag-agentico
+data:
+  # Embeddings — ver services/embedding_service (único que lo usa de verdad).
+  EMBEDDINGS_PROVIDER: "local"
+  EMBEDDINGS_MODEL: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+  CROSS_ENCODER_MODEL: "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+
+  # LangSmith
+  LANGCHAIN_TRACING_V2: "true"
+  LANGCHAIN_PROJECT: "rag-agentico-empresarial"
+  LANGCHAIN_ENDPOINT: "https://api.smith.langchain.com"
+
+  # JWT (algoritmo/expiración — el secreto de firma va en el Secret)
+  JWT_ALGORITHM: "HS256"
+  JWT_EXPIRE_MINUTES: "480"
+
+  # Admin de arranque (usuario/nombre — la password va en el Secret)
+  BOOTSTRAP_ADMIN_USER: "admin"
+  BOOTSTRAP_ADMIN_DISPLAY_NAME: "Administrador"
+
+  # Rutas de datos — subPaths de un único PVC compartido (ver 03-pvc.yaml)
+  PUBLIC_DOCS_DIR: "/data/docs"
+  CONFIDENTIAL_DOCS_DIR: "/data/confidential_docs"
+  CHROMA_PUBLIC_DIR: "/data/chroma_public"
+  CHROMA_CONFIDENTIAL_DIR: "/data/chroma_confidential"
+  MANIFEST_DB_PATH: "/data/manifests/manifest.db"
+  AUTH_DB_PATH: "/data/auth/auth.db"
+  MONITORING_DB_PATH: "/data/monitoring/monitoring.db"
+  TICKETS_DB_PATH: "/data/tickets/tickets.db"
+
+  # URLs internas — nombres cortos de Service, resuelven vía DNS del cluster
+  # dentro del mismo namespace (equivalente a los nombres de host de
+  # docker-compose).
+  AUTH_SERVICE_URL: "http://auth-service:8001"
+  INGESTION_SERVICE_URL: "http://ingestion-service:8002"
+  CONFIDENTIAL_MCP_URL: "http://confidential-mcp-server:8004/mcp"
+  ORCHESTRATOR_SERVICE_URL: "http://agent-orchestrator-service:8005"
+  MONITORING_SERVICE_URL: "http://monitoring-service:8006"
+  EMBEDDING_SERVICE_URL: "http://embedding-service:8007"
+
+  # Retrieval / RAG
+  CHUNK_SIZE: "1000"
+  CHUNK_OVERLAP: "150"
+  HYBRID_TOP_K: "8"
+  HYBRID_BM25_WEIGHT: "0.4"
+  HYBRID_VECTOR_WEIGHT: "0.6"
+  RERANK_TOP_N: "5"
+  GROUNDEDNESS_THRESHOLD: "0.6"
+  REINDEX_INTERVAL_MINUTES: "0"
+
+  LOG_LEVEL: "INFO"

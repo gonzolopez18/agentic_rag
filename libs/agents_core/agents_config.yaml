@@ -1,0 +1,29 @@
+# Configuración declarativa de hasta 3 agentes LLM, usados en orden de
+# `priority` como cadena de fallback (el siguiente entra en juego cuando el
+# anterior agota cuota / da rate-limit). Para activar un proveedor adicional
+# alcanza con cargar su API key en el .env y poner enabled: true acá — no
+# hace falta tocar código.
+agents:
+  - provider: google
+    # Alias que Google mantiene apuntando siempre al Flash vigente — evita
+    # tener que actualizar esto cada vez que deprecan una versión puntual
+    # (ej. gemini-1.5-flash ya no existe al momento de escribir esto).
+    model: gemini-flash-latest
+    api_key_env: GOOGLE_API_KEY
+    priority: 1
+    enabled: true
+
+  - provider: openai
+    # Deshabilitado (sin key real todavía) — verificar que el nombre del
+    # modelo siga vigente antes de activarlo, los proveedores los rotan seguido.
+    model: gpt-4o-mini
+    api_key_env: OPENAI_API_KEY
+    priority: 2
+    enabled: false
+
+  - provider: anthropic
+    # Ídem: verificar el nombre del modelo vigente antes de activar.
+    model: claude-3-5-haiku-latest
+    api_key_env: ANTHROPIC_API_KEY
+    priority: 3
+    enabled: false

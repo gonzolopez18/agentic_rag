@@ -1,0 +1,142 @@
+# Stack completo para correr todo localmente. Notar qué volúmenes tiene
+# montado cada servicio: es la aplicación concreta del control de acceso a
+# datos confidenciales — agent_orchestrator_service y ui_service NUNCA
+# montan ./data/chroma_confidential ni ./data/confidential_docs; la única
+# vía de LECTURA de esos datos es confidential_mcp_server (ingestion_service
+# también los toca, pero solo para la carga batch, no los sirve a usuarios).
+#
+# El modelo de embeddings vive en un solo lugar (embedding_service, ver
+# services/embedding_service) — el resto de los servicios le hablan por HTTP
+# en vez de cargar el modelo cada uno.
+services:
+
+  auth_service:
+    build:
+      context: .
+      dockerfile: infra/docker/auth_service.Dockerfile
+    env_file: .env
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./data/auth:/data/auth
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  embedding_service:
+    build:
+      context: .
+      dockerfile: infra/docker/embedding_service.Dockerfile
+    env_file: .env
+    ports:
+      - "8007:8007"
+    volumes:
+      # Cachea los pesos del modelo entre reinicios/rebuilds — sin esto, cada
+      # `docker-compose up` fresco los vuelve a descargar.
+      - embedding_model_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8007/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  ingestion_service:
+    build:
+      context: .
+      dockerfile: infra/docker/ingestion_service.Dockerfile
+    env_file: .env
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./data/docs:/data/docs
+      - ./data/chroma_public:/data/chroma_public
+      - ./data/confidential_docs:/data/confidential_docs
+      - ./data/chroma_confidential:/data/chroma_confidential
+      - ./data/manifests:/data/manifests
+    depends_on:
+      embedding_service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  confidential_mcp_server:
+    build:
+      context: .
+      dockerfile: infra/docker/confidential_mcp_server.Dockerfile
+    env_file: .env
+    ports:
+      - "8004:8004"
+    volumes:
+      - ./data/chroma_confidential:/data/chroma_confidential
+    depends_on:
+      embedding_service:
+        condition: service_healthy
+      ingestion_service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8004), timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  monitoring_service:
+    build:
+      context: .
+      dockerfile: infra/docker/monitoring_service.Dockerfile
+    env_file: .env
+    ports:
+      - "8006:8006"
+    volumes:
+      - ./data/monitoring:/data/monitoring
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8006/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  agent_orchestrator_service:
+    build:
+      context: .
+      dockerfile: infra/docker/agent_orchestrator_service.Dockerfile
+    env_file: .env
+    ports:
+      - "8005:8005"
+    volumes:
+      - ./data/chroma_public:/data/chroma_public
+      - ./data/tickets:/data/tickets
+    depends_on:
+      embedding_service:
+        condition: service_healthy
+      ingestion_service:
+        condition: service_healthy
+      confidential_mcp_server:
+        condition: service_healthy
+      monitoring_service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8005/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ui_service:
+    build:
+      context: .
+      dockerfile: infra/docker/ui_service.Dockerfile
+    env_file: .env
+    ports:
+      - "8501:8501"
+    depends_on:
+      auth_service:
+        condition: service_healthy
+      agent_orchestrator_service:
+        condition: service_healthy
+
+volumes:
+  embedding_model_cache:

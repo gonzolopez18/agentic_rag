@@ -1,0 +1,17 @@
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29,<1.0
+pydantic>=2,<3
+pydantic-settings>=2,<3
+python-dotenv>=1.0
+
+langchain-core>=1.5,<2
+
+# Proveedor "local" (default): corre en CPU, sin llamadas de red ni límites
+# de cuota. Es el único servicio del sistema que necesita estas dependencias
+# pesadas (traen torch) — por eso se centralizó todo acá.
+langchain-huggingface>=0.1
+sentence-transformers>=3.0
+
+# Proveedores alternativos (API), por si se quiere volver a usarlos acá:
+langchain-google-genai>=4.0,<5
+langchain-openai>=1.0,<2
